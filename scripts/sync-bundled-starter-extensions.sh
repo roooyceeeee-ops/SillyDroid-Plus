@@ -88,7 +88,7 @@ for entry in items:
     folder = str(entry.get("folderName") or "").strip()
     display = str(entry.get("displayName") or folder).strip()
     url = str(entry.get("repositoryUrl") or "").strip()
-    ref = str(entry.get("ref") or "").strip()
+    ref = str(entry.get("ref") or "").strip() or "-"
     auto_install = "true" if entry.get("autoInstallOnFirstBoot", True) else "false"
     if not folder or not url:
         continue
@@ -103,6 +103,7 @@ fi
 
 while IFS=$'\t' read -r folder_name display_name repo_url repo_ref auto_install; do
     [[ -z "$folder_name" ]] && continue
+    [[ "$repo_ref" == '-' ]] && repo_ref=''
     cached_dir="$cache_root/$folder_name"
     target_dir="$target_extensions_dir/$folder_name"
 
