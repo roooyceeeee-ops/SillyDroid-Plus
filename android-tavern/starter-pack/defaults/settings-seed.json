@@ -1,0 +1,14 @@
+{
+  "language": "zh-cn",
+  "power_user": {
+    "font_scale": 1.0,
+    "fast_ui_mode": true,
+    "chat_width": 98,
+    "timer_enabled": true,
+    "timestamps_enabled": true,
+    "hotswap_enabled": true
+  },
+  "extension_settings": {
+    "regex": []
+  }
+}

@@ -1,0 +1,1044 @@
+name: tavern-upstream-apk
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - .github/workflows/sillydroid-upstream-apk.yml
+      - sillydroid-build-config.json
+      - android-tavern/**
+      - gradle/**
+      - gradlew
+      - gradlew.bat
+      - scripts/**
+  workflow_dispatch:
+    inputs:
+      tavern_tag:
+        description: 指定上游 SillyTavern tag；auto/latest 时自动取最新 GitHub Release tag
+        required: false
+        default: auto
+        type: string
+      build_type:
+        description: APK 构建类型
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - debug
+          - release
+      force_rebuild:
+        description: 强制重建 rootfs / dependency / server / apk
+        required: false
+        default: false
+        type: boolean
+      publish_target:
+        description: APK 发布目标
+        required: false
+        default: release
+        type: choice
+        options:
+          - release
+          - artifact-only
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: tavern-upstream-apk
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tavern_tag: ${{ steps.plan.outputs.tavern_tag }}
+      safe_tag: ${{ steps.plan.outputs.safe_tag }}
+      build_type: ${{ steps.plan.outputs.build_type }}
+      host_version_base: ${{ steps.plan.outputs.host_version_base }}
+      host_version: ${{ steps.plan.outputs.host_version }}
+      apk_release_index: ${{ steps.plan.outputs.apk_release_index }}
+      upstream_release_index: ${{ steps.plan.outputs.upstream_release_index }}
+      version_name: ${{ steps.plan.outputs.version_name }}
+      version_code: ${{ steps.plan.outputs.version_code }}
+      rootfs_changed: ${{ steps.plan.outputs.rootfs_changed }}
+      dependency_changed: ${{ steps.plan.outputs.dependency_changed }}
+      server_changed: ${{ steps.plan.outputs.server_changed }}
+      apk_changed: ${{ steps.plan.outputs.apk_changed }}
+      force_rebuild: ${{ steps.plan.outputs.force_rebuild }}
+      publish_target: ${{ steps.plan.outputs.publish_target }}
+      publish_release: ${{ steps.plan.outputs.publish_release }}
+      rootfs_release_tag: ${{ steps.plan.outputs.rootfs_release_tag }}
+      rootfs_release_title: ${{ steps.plan.outputs.rootfs_release_title }}
+      rootfs_asset_name: ${{ steps.plan.outputs.rootfs_asset_name }}
+      rootfs_metadata_name: ${{ steps.plan.outputs.rootfs_metadata_name }}
+      dependency_release_tag: ${{ steps.plan.outputs.dependency_release_tag }}
+      dependency_release_title: ${{ steps.plan.outputs.dependency_release_title }}
+      dependency_index_name: ${{ steps.plan.outputs.dependency_index_name }}
+      server_release_tag: ${{ steps.plan.outputs.server_release_tag }}
+      server_release_title: ${{ steps.plan.outputs.server_release_title }}
+      server_asset_name: ${{ steps.plan.outputs.server_asset_name }}
+      server_manifest_name: ${{ steps.plan.outputs.server_manifest_name }}
+      artifact_name: ${{ steps.plan.outputs.artifact_name }}
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      release_title: ${{ steps.plan.outputs.release_title }}
+      release_prerelease: ${{ steps.plan.outputs.release_prerelease }}
+      rootfs_release_dir: ${{ steps.plan.outputs.rootfs_release_dir }}
+      dependency_release_dir: ${{ steps.plan.outputs.dependency_release_dir }}
+      server_release_dir: ${{ steps.plan.outputs.server_release_dir }}
+      apk_release_dir: ${{ steps.plan.outputs.apk_release_dir }}
+    steps:
+      - name: Checkout build metadata
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            android-tavern/gradle.properties
+            scripts/read-sillydroid-build-config.py
+            scripts/resolve-tavern-build-plan.sh
+            sillydroid-build-config.json
+
+      - name: Resolve build plan
+        id: plan
+        env:
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tavern_tag || 'auto' }}
+          REQUESTED_BUILD_TYPE: ${{ github.event_name == 'workflow_dispatch' && inputs.build_type || 'auto' }}
+          FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild || 'false' }}
+          REQUESTED_PUBLISH_TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_target || 'release' }}
+          COMPARE_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          COMPARE_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          case "$REQUESTED_PUBLISH_TARGET" in
+            release|artifact-only)
+              ;;
+            *)
+              echo "Unsupported publish target: $REQUESTED_PUBLISH_TARGET" >&2
+              exit 1
+              ;;
+          esac
+
+          bash ./scripts/resolve-tavern-build-plan.sh \
+            --tavern-tag "$REQUESTED_TAG" \
+            --build-type "$REQUESTED_BUILD_TYPE" \
+            --compare-base "$COMPARE_BASE" \
+            --compare-head "$COMPARE_HEAD" >> "$GITHUB_OUTPUT"
+
+          publish_release='true'
+          if [ "$REQUESTED_PUBLISH_TARGET" = 'artifact-only' ]; then
+            publish_release='false'
+          fi
+
+          printf 'force_rebuild=%s\n' "$FORCE_REBUILD" >> "$GITHUB_OUTPUT"
+          printf 'publish_target=%s\n' "$REQUESTED_PUBLISH_TARGET" >> "$GITHUB_OUTPUT"
+          printf 'publish_release=%s\n' "$publish_release" >> "$GITHUB_OUTPUT"
+
+      - name: Append plan summary
+        run: |
+          {
+            echo '### Tavern upstream APK plan'
+            echo
+            echo '- Tavern tag: ${{ steps.plan.outputs.tavern_tag }}'
+            echo '- Build type: ${{ steps.plan.outputs.build_type }}'
+            echo '- Host version: ${{ steps.plan.outputs.host_version }}'
+            echo '- APK release index: ${{ steps.plan.outputs.apk_release_index }}'
+            echo '- Force rebuild: ${{ steps.plan.outputs.force_rebuild }}'
+            echo '- Publish target: ${{ steps.plan.outputs.publish_target }}'
+            echo '- Publish release: ${{ steps.plan.outputs.publish_release }}'
+            echo '- Rootfs changed: ${{ steps.plan.outputs.rootfs_changed }}'
+            echo '- Dependency changed: ${{ steps.plan.outputs.dependency_changed }}'
+            echo '- Server changed: ${{ steps.plan.outputs.server_changed }}'
+            echo '- APK changed: ${{ steps.plan.outputs.apk_changed }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rootfs_prereq:
+    needs: plan
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.resolve.outputs.source }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout rootfs packaging sources
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            android-tavern/app/src/main/assets/bootstrap/scripts
+            scripts
+            sillydroid-build-config.json
+
+      - name: Restore rootfs build caches
+        if: needs.plan.outputs.force_rebuild != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/sillydroid-android-toolchain
+            ~/.cache/sillydroid-android-rootfs
+          key: tavern-rootfs-${{ runner.os }}-${{ hashFiles('scripts/android-build-common.sh', 'scripts/build-tavern-android-runtime-image.sh', 'scripts/sync-android-rootfs.sh', 'android-tavern/app/src/main/assets/bootstrap/scripts/**', 'sillydroid-build-config.json') }}
+          restore-keys: |
+            tavern-rootfs-${{ runner.os }}-
+
+      - name: Resolve rootfs prerequisite source
+        id: resolve
+        run: |
+          set -euo pipefail
+
+          rootfs_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.rootfs_release_dir }}"
+          rootfs_path="$rootfs_dir/${{ needs.plan.outputs.rootfs_asset_name }}"
+          metadata_path="$rootfs_dir/${{ needs.plan.outputs.rootfs_metadata_name }}"
+          source='built'
+
+          mkdir -p "$rootfs_dir"
+
+          if [ '${{ needs.plan.outputs.force_rebuild }}' != 'true' ] && [ '${{ needs.plan.outputs.rootfs_changed }}' != 'true' ]; then
+            if gh release view '${{ needs.plan.outputs.rootfs_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+              gh release download '${{ needs.plan.outputs.rootfs_release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --dir "$rootfs_dir" \
+                --pattern '${{ needs.plan.outputs.rootfs_asset_name }}' \
+                --pattern '${{ needs.plan.outputs.rootfs_metadata_name }}' \
+                --clobber || true
+            fi
+
+            if [ -f "$rootfs_path" ] && [ -f "$metadata_path" ]; then
+              source='release'
+            fi
+          fi
+
+          printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+
+      - name: Build rootfs prerequisite
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+
+          bash ./scripts/build-tavern-android-runtime-image.sh \
+            --runtime-rid linux-arm64 \
+            --output "$GITHUB_WORKSPACE/${{ needs.plan.outputs.rootfs_release_dir }}/${{ needs.plan.outputs.rootfs_asset_name }}" \
+            --artifact-name 'tavern-rootfs-linux-arm64' \
+            --metadata-out "$GITHUB_WORKSPACE/${{ needs.plan.outputs.rootfs_release_dir }}/${{ needs.plan.outputs.rootfs_metadata_name }}"
+
+      - name: Finalize rootfs prerequisite
+        run: |
+          set -euo pipefail
+
+          rootfs_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.rootfs_release_dir }}"
+          rootfs_path="$rootfs_dir/${{ needs.plan.outputs.rootfs_asset_name }}"
+          metadata_path="$rootfs_dir/${{ needs.plan.outputs.rootfs_metadata_name }}"
+          sha_path="$rootfs_path.sha256"
+
+          test -f "$rootfs_path"
+          test -f "$metadata_path"
+          sha256sum "$rootfs_path" | awk '{print $1}' > "$sha_path"
+
+      - name: Publish rootfs prerequisite release
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+
+          rootfs_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.rootfs_release_dir }}"
+          release_notes_file="$(mktemp)"
+
+          {
+            echo '## Tavern rootfs prerequisite'
+            echo
+            echo '- Host version: ${{ needs.plan.outputs.host_version }}'
+            echo '- Runtime RID: linux-arm64'
+            echo '- Source commit: ${{ github.sha }}'
+          } > "$release_notes_file"
+
+          if ! gh release view '${{ needs.plan.outputs.rootfs_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+            gh release create '${{ needs.plan.outputs.rootfs_release_tag }}' \
+              --repo '${{ github.repository }}' \
+              --target '${{ github.sha }}' \
+              --title '${{ needs.plan.outputs.rootfs_release_title }}' \
+              --notes-file "$release_notes_file"
+          fi
+
+          gh release edit '${{ needs.plan.outputs.rootfs_release_tag }}' \
+            --repo '${{ github.repository }}' \
+            --title '${{ needs.plan.outputs.rootfs_release_title }}' \
+            --notes-file "$release_notes_file" > /dev/null
+
+          gh release upload '${{ needs.plan.outputs.rootfs_release_tag }}' \
+            "$rootfs_dir/${{ needs.plan.outputs.rootfs_asset_name }}" \
+            "$rootfs_dir/${{ needs.plan.outputs.rootfs_metadata_name }}" \
+            "$rootfs_dir/${{ needs.plan.outputs.rootfs_asset_name }}.sha256" \
+            --repo '${{ github.repository }}' \
+            --clobber
+
+      - name: Upload rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.rootfs_release_tag }}
+          path: ${{ needs.plan.outputs.rootfs_release_dir }}
+          if-no-files-found: error
+
+      - name: Append rootfs summary
+        run: |
+          {
+            echo '### Rootfs prerequisite'
+            echo
+            echo '- Source: ${{ steps.resolve.outputs.source }}'
+            echo '- Release tag: ${{ needs.plan.outputs.rootfs_release_tag }}'
+            echo '- Asset: ${{ needs.plan.outputs.rootfs_asset_name }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dependency_prereq:
+    needs: plan
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.resolve.outputs.source }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout dependency packaging sources
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            sillydroid-build-config.json
+
+      - name: Restore dependency packaging caches
+        if: needs.plan.outputs.force_rebuild != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/sillydroid-android-toolchain
+            ~/.cache/sillydroid-tavern-dependency-packs
+          key: tavern-dependency-packs-${{ runner.os }}-${{ hashFiles('scripts/android-build-common.sh', 'scripts/build-tavern-dependency-packs.sh', 'sillydroid-build-config.json') }}
+          restore-keys: |
+            tavern-dependency-packs-${{ runner.os }}-
+
+      - name: Resolve dependency prerequisite source
+        id: resolve
+        run: |
+          set -euo pipefail
+
+          dependency_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.dependency_release_dir }}"
+          source='built'
+          enabled='true'
+
+          mkdir -p "$dependency_dir"
+
+          enabled="$(python3 -c "import json; value = (json.load(open('sillydroid-build-config.json', encoding='utf-8')).get('build') or {}).get('includeDependencyPacks'); normalized = [str(item).strip() for item in value if str(item).strip()] if isinstance(value, list) else None; print('true' if normalized is None or normalized else 'false')")"
+
+          printf 'enabled=%s\n' "$enabled" >> "$GITHUB_OUTPUT"
+
+          if [ "$enabled" != 'true' ]; then
+            rm -rf "$dependency_dir"
+            mkdir -p "$dependency_dir"
+            source='disabled'
+            printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ '${{ needs.plan.outputs.force_rebuild }}' != 'true' ] && [ '${{ needs.plan.outputs.dependency_changed }}' != 'true' ]; then
+            if gh release view '${{ needs.plan.outputs.dependency_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+              gh release download '${{ needs.plan.outputs.dependency_release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --dir "$dependency_dir" \
+                --pattern '*.zip' \
+                --pattern '*.manifest.json' \
+                --pattern '${{ needs.plan.outputs.dependency_index_name }}' \
+                --clobber || true
+            fi
+
+            if [ -f "$dependency_dir/${{ needs.plan.outputs.dependency_index_name }}" ]; then
+              source='release'
+            fi
+          fi
+
+          printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+
+      - name: Build dependency prerequisite
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+
+          bash ./scripts/build-tavern-dependency-packs.sh \
+            --runtime-rid linux-arm64 \
+            --target-root "$GITHUB_WORKSPACE/${{ needs.plan.outputs.dependency_release_dir }}"
+
+      - name: Verify dependency prerequisite files
+        if: steps.resolve.outputs.source != 'disabled'
+        run: |
+          set -euo pipefail
+
+          dependency_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.dependency_release_dir }}"
+          test -f "$dependency_dir/${{ needs.plan.outputs.dependency_index_name }}"
+
+      - name: Publish dependency prerequisite release
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          dependency_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.dependency_release_dir }}"
+          release_notes_file="$(mktemp)"
+          assets=("$dependency_dir"/*.zip "$dependency_dir"/*.manifest.json "$dependency_dir/${{ needs.plan.outputs.dependency_index_name }}")
+
+          {
+            echo '## Tavern dependency packs prerequisite'
+            echo
+            echo '- Host version: ${{ needs.plan.outputs.host_version }}'
+            echo '- Runtime RID: linux-arm64'
+            echo '- Source commit: ${{ github.sha }}'
+          } > "$release_notes_file"
+
+          if ! gh release view '${{ needs.plan.outputs.dependency_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+            gh release create '${{ needs.plan.outputs.dependency_release_tag }}' \
+              --repo '${{ github.repository }}' \
+              --target '${{ github.sha }}' \
+              --title '${{ needs.plan.outputs.dependency_release_title }}' \
+              --notes-file "$release_notes_file"
+          fi
+
+          gh release edit '${{ needs.plan.outputs.dependency_release_tag }}' \
+            --repo '${{ github.repository }}' \
+            --title '${{ needs.plan.outputs.dependency_release_title }}' \
+            --notes-file "$release_notes_file" > /dev/null
+
+          gh release upload '${{ needs.plan.outputs.dependency_release_tag }}' \
+            "${assets[@]}" \
+            --repo '${{ github.repository }}' \
+            --clobber
+
+      - name: Upload dependency artifact
+        if: steps.resolve.outputs.source != 'disabled'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.dependency_release_tag }}
+          path: ${{ needs.plan.outputs.dependency_release_dir }}
+          if-no-files-found: error
+
+      - name: Append dependency summary
+        run: |
+          {
+            echo '### Dependency prerequisite'
+            echo
+            echo '- Source: ${{ steps.resolve.outputs.source }}'
+            echo '- Enabled: ${{ steps.resolve.outputs.enabled }}'
+            echo '- Release tag: ${{ needs.plan.outputs.dependency_release_tag }}'
+            if [ '${{ steps.resolve.outputs.source }}' != 'disabled' ]; then
+              echo '- Index: ${{ needs.plan.outputs.dependency_index_name }}'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  server_prereq:
+    needs: plan
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.resolve.outputs.source }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout server source inputs
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            sillydroid-build-config.json
+
+      - name: Restore server source packaging caches
+        if: needs.plan.outputs.force_rebuild != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/sillydroid-android-toolchain
+            ~/.cache/sillydroid-tavern-android-bootstrap
+            ~/.npm
+          key: tavern-server-source-${{ runner.os }}-${{ needs.plan.outputs.safe_tag }}-${{ hashFiles('scripts/android-build-common.sh', 'scripts/sync-tavern-android-bootstrap.sh', 'sillydroid-build-config.json') }}
+          restore-keys: |
+            tavern-server-source-${{ runner.os }}-${{ needs.plan.outputs.safe_tag }}-
+            tavern-server-source-${{ runner.os }}-
+
+      - name: Resolve server source prerequisite availability
+        id: resolve
+        run: |
+          set -euo pipefail
+
+          server_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.server_release_dir }}"
+          server_path="$server_dir/${{ needs.plan.outputs.server_asset_name }}"
+          server_manifest_path="$server_dir/${{ needs.plan.outputs.server_manifest_name }}"
+          source='built'
+
+          mkdir -p "$server_dir"
+
+          if [ '${{ needs.plan.outputs.force_rebuild }}' != 'true' ] && [ '${{ needs.plan.outputs.server_changed }}' != 'true' ]; then
+            if gh release view '${{ needs.plan.outputs.server_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+              gh release download '${{ needs.plan.outputs.server_release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --dir "$server_dir" \
+                --pattern '${{ needs.plan.outputs.server_asset_name }}' \
+                --pattern '${{ needs.plan.outputs.server_manifest_name }}' \
+                --clobber || true
+            fi
+
+            if [ -f "$server_path" ] && [ -f "$server_manifest_path" ]; then
+              if python3 - "$server_path" "$server_manifest_path" '${{ needs.plan.outputs.tavern_tag }}' <<'PY'
+          import json
+          import pathlib
+          import sys
+          import zipfile
+
+          archive_path = pathlib.Path(sys.argv[1])
+          manifest_path = pathlib.Path(sys.argv[2])
+          expected_tag = sys.argv[3]
+          payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if payload.get("tag") != expected_tag:
+              raise SystemExit(1)
+          if payload.get("includesNodeModules") is not True:
+              raise SystemExit(1)
+          if payload.get("installedRuntimeDependencies") is not True:
+              raise SystemExit(1)
+          with zipfile.ZipFile(archive_path) as archive:
+              if not any("/node_modules/" in f"/{name}" for name in archive.namelist()):
+                  raise SystemExit(1)
+          PY
+              then
+                source='release'
+              else
+                echo 'Existing server source release is missing node_modules runtime dependencies; rebuilding it.'
+                rm -f "$server_path" "$server_manifest_path"
+              fi
+            fi
+          fi
+
+          printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+
+      - name: Build server source prerequisite
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+
+          bash ./scripts/sync-tavern-android-bootstrap.sh \
+            --runtime-rid linux-arm64 \
+            --tag '${{ needs.plan.outputs.tavern_tag }}' \
+            --target-root "$GITHUB_WORKSPACE/${{ needs.plan.outputs.server_release_dir }}"
+
+      - name: Verify server source prerequisite files
+        run: |
+          set -euo pipefail
+
+          server_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.server_release_dir }}"
+          test -f "$server_dir/${{ needs.plan.outputs.server_asset_name }}"
+          test -f "$server_dir/${{ needs.plan.outputs.server_manifest_name }}"
+          if ! "$JAVA_HOME/bin/jar" --list --file "$server_dir/${{ needs.plan.outputs.server_asset_name }}" | grep -E '(^|/)node_modules/' >/dev/null; then
+            echo 'server-source.zip must include node_modules runtime dependencies for version switching.' >&2
+            exit 1
+          fi
+          python3 - "$server_dir/${{ needs.plan.outputs.server_manifest_name }}" '${{ needs.plan.outputs.tavern_tag }}' <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected_tag = sys.argv[2]
+          if payload.get("tag") != expected_tag:
+              raise SystemExit(f"manifest tag mismatch: {payload.get('tag')} != {expected_tag}")
+          if payload.get("includesNodeModules") is not True:
+              raise SystemExit("server-source-manifest.json must declare includesNodeModules=true")
+          if payload.get("installedRuntimeDependencies") is not True:
+              raise SystemExit("server-source-manifest.json must declare installedRuntimeDependencies=true")
+          PY
+
+      - name: Publish server source prerequisite release
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          set -euo pipefail
+
+          server_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.server_release_dir }}"
+          release_notes_file="$(mktemp)"
+
+          {
+            echo '## Tavern server source prerequisite'
+            echo
+            echo '- Host version: ${{ needs.plan.outputs.host_version }}'
+            echo '- Tavern tag: ${{ needs.plan.outputs.tavern_tag }}'
+            echo '- Runtime RID: linux-arm64'
+            echo '- Source commit: ${{ github.sha }}'
+          } > "$release_notes_file"
+
+          if ! gh release view '${{ needs.plan.outputs.server_release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+            gh release create '${{ needs.plan.outputs.server_release_tag }}' \
+              --repo '${{ github.repository }}' \
+              --target '${{ github.sha }}' \
+              --title '${{ needs.plan.outputs.server_release_title }}' \
+              --notes-file "$release_notes_file"
+          fi
+
+          gh release edit '${{ needs.plan.outputs.server_release_tag }}' \
+            --repo '${{ github.repository }}' \
+            --title '${{ needs.plan.outputs.server_release_title }}' \
+            --notes-file "$release_notes_file" > /dev/null
+
+          gh release upload '${{ needs.plan.outputs.server_release_tag }}' \
+            "$server_dir/${{ needs.plan.outputs.server_asset_name }}" \
+            "$server_dir/${{ needs.plan.outputs.server_manifest_name }}" \
+            --repo '${{ github.repository }}' \
+            --clobber
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.server_release_tag }}
+          path: ${{ needs.plan.outputs.server_release_dir }}
+          if-no-files-found: error
+
+      - name: Append server source summary
+        run: |
+          {
+            echo '### Server source prerequisite'
+            echo
+            echo '- Source: ${{ steps.resolve.outputs.source }}'
+            echo '- Release tag: ${{ needs.plan.outputs.server_release_tag }}'
+            echo '- Asset: ${{ needs.plan.outputs.server_asset_name }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs:
+      - plan
+      - rootfs_prereq
+      - dependency_prereq
+      - server_prereq
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.resolve.outputs.source }}
+      release_asset_name: ${{ steps.collect.outputs.release_asset_name }}
+      apk_sha256: ${{ steps.collect.outputs.apk_sha256 }}
+      apk_size_bytes: ${{ steps.collect.outputs.apk_size_bytes }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Resolve APK build source
+        id: resolve
+        run: |
+          set -euo pipefail
+
+          release_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.apk_release_dir }}"
+          release_asset_name='${{ needs.plan.outputs.artifact_name }}.apk'
+          release_asset_path="$release_dir/$release_asset_name"
+          release_sha256_path="$release_asset_path.sha256"
+          release_metadata_path="$release_dir/${{ needs.plan.outputs.artifact_name }}.update.json"
+          source='built'
+
+          mkdir -p "$release_dir"
+
+          if [ '${{ needs.plan.outputs.force_rebuild }}' != 'true' ] \
+            && [ '${{ needs.plan.outputs.apk_changed }}' != 'true' ] \
+            && [ '${{ needs.rootfs_prereq.outputs.source }}' != 'built' ] \
+            && [ '${{ needs.dependency_prereq.outputs.source }}' != 'built' ] \
+            && [ '${{ needs.server_prereq.outputs.source }}' != 'built' ]; then
+            if gh release view '${{ needs.plan.outputs.release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+              gh release download '${{ needs.plan.outputs.release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --dir "$release_dir" \
+                --pattern "$release_asset_name" \
+                --pattern "$release_asset_name.sha256" \
+                --pattern '${{ needs.plan.outputs.artifact_name }}.update.json' \
+                --clobber || true
+            fi
+
+            if [ -f "$release_asset_path" ] && [ -f "$release_sha256_path" ] && [ -f "$release_metadata_path" ]; then
+              source='release'
+            fi
+          fi
+
+          printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout APK build sources
+        if: steps.resolve.outputs.source == 'built'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            android-tavern
+            gradle
+            gradlew
+            gradlew.bat
+            scripts
+            sillydroid-build-config.json
+
+      - name: Restore Tavern Android build caches
+        if: steps.resolve.outputs.source == 'built'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/sillydroid-android-toolchain
+            ~/.cache/sillydroid-android-rootfs
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.npm
+          key: tavern-upstream-apk-${{ runner.os }}-${{ hashFiles('scripts/*.sh', 'sillydroid-build-config.json', 'android-tavern/build.gradle.kts', 'android-tavern/settings.gradle.kts', 'android-tavern/gradle.properties', 'android-tavern/app/build.gradle.kts', 'gradle/wrapper/*', 'gradlew') }}
+          restore-keys: |
+            tavern-upstream-apk-${{ runner.os }}-
+
+      - name: Install Android build prerequisites
+        if: steps.resolve.outputs.source == 'built'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y unzip zip binutils xz-utils
+
+      - name: Prepare release signing inputs
+        if: steps.resolve.outputs.source == 'built'
+        id: signing
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ '${{ needs.plan.outputs.build_type }}' != 'release' ]; then
+            printf 'signing_source=%s\n' 'none' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # release 构建只能从 GitHub Actions secrets 注入签名材料，禁止回退到仓库内 keystore。
+          configured_secret_count=0
+          for variable_name in ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_RELEASE_STORE_PASSWORD ANDROID_RELEASE_KEY_ALIAS ANDROID_RELEASE_KEY_PASSWORD; do
+            if [ -n "${!variable_name:-}" ]; then
+              configured_secret_count="$((configured_secret_count + 1))"
+            fi
+          done
+
+          if [ "$configured_secret_count" -ne 4 ]; then
+            echo 'release 构建要求完整配置 4 个 GitHub Actions secrets：ANDROID_RELEASE_KEYSTORE_BASE64、ANDROID_RELEASE_STORE_PASSWORD、ANDROID_RELEASE_KEY_ALIAS、ANDROID_RELEASE_KEY_PASSWORD。' >&2
+            exit 1
+          fi
+
+          keystore_path="$RUNNER_TEMP/android-release.keystore"
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+
+          {
+            printf 'keystore_path=%s\n' "$keystore_path"
+            printf 'store_password=%s\n' "$ANDROID_RELEASE_STORE_PASSWORD"
+            printf 'key_alias=%s\n' "$ANDROID_RELEASE_KEY_ALIAS"
+            printf 'key_password=%s\n' "$ANDROID_RELEASE_KEY_PASSWORD"
+            printf 'signing_source=%s\n' 'github-secrets'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download rootfs artifact
+        if: steps.resolve.outputs.source == 'built'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.rootfs_release_tag }}
+          path: ${{ needs.plan.outputs.rootfs_release_dir }}
+
+      - name: Download dependency artifact
+        if: steps.resolve.outputs.source == 'built' && needs.dependency_prereq.outputs.source != 'disabled'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.dependency_release_tag }}
+          path: ${{ needs.plan.outputs.dependency_release_dir }}
+
+      - name: Download server source artifact
+        if: steps.resolve.outputs.source == 'built'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.server_release_tag }}
+          path: ${{ needs.plan.outputs.server_release_dir }}
+
+      - name: Build Tavern APK
+        if: steps.resolve.outputs.source == 'built'
+        env:
+          SILLYDROID_CRASH_LOG_UPLOAD_WRITER_API_KEY: ${{ secrets.SILLYDROID_CRASH_LOG_UPLOAD_WRITER_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          export SILLYDROID_TAVERN_ANDROID_BUILD_ROOT="$RUNNER_TEMP/sillydroid-tavern-android-build"
+          export SILLYDROID_ANDROID_HOST_VERSION='${{ needs.plan.outputs.host_version }}'
+          export SILLYDROID_ANDROID_UPSTREAM_VERSION='${{ needs.plan.outputs.tavern_tag }}'
+          export SILLYDROID_ANDROID_VERSION_NAME='${{ needs.plan.outputs.version_name }}'
+          export SILLYDROID_ANDROID_VERSION_CODE='${{ needs.plan.outputs.version_code }}'
+
+          if [ '${{ needs.plan.outputs.build_type }}' = 'release' ] && [ '${{ steps.signing.outputs.signing_source }}' = 'github-secrets' ]; then
+            export SILLYDROID_ANDROID_RELEASE_KEYSTORE_PATH='${{ steps.signing.outputs.keystore_path }}'
+            export SILLYDROID_ANDROID_RELEASE_KEYSTORE_PASSWORD='${{ steps.signing.outputs.store_password }}'
+            export SILLYDROID_ANDROID_RELEASE_KEY_ALIAS='${{ steps.signing.outputs.key_alias }}'
+            export SILLYDROID_ANDROID_RELEASE_KEY_PASSWORD='${{ steps.signing.outputs.key_password }}'
+          fi
+
+          bash ./scripts/build-tavern-android-apk.sh \
+            --runtime-rid linux-arm64 \
+            --build-type '${{ needs.plan.outputs.build_type }}' \
+            --tag '${{ needs.plan.outputs.tavern_tag }}'
+
+          source_apk_path="$GITHUB_WORKSPACE/${{ needs.plan.outputs.apk_release_dir }}/app-${{ needs.plan.outputs.build_type }}.apk"
+          release_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.apk_release_dir }}"
+          release_asset_name='${{ needs.plan.outputs.artifact_name }}.apk'
+          release_asset_path="$release_dir/$release_asset_name"
+          release_sha256_path="$release_asset_path.sha256"
+          release_metadata_path="$release_dir/${{ needs.plan.outputs.artifact_name }}.update.json"
+
+          cp "$source_apk_path" "$release_asset_path"
+
+          apk_sha256="$(sha256sum "$release_asset_path" | awk '{print $1}')"
+          apk_size_bytes="$(stat -c '%s' "$release_asset_path")"
+          printf '%s\n' "$apk_sha256" > "$release_sha256_path"
+
+          cat > "$release_metadata_path" <<EOF
+          {
+            "github_repository": "${{ github.repository }}",
+            "release_tag": "${{ needs.plan.outputs.release_tag }}",
+            "host_version": "${{ needs.plan.outputs.host_version }}",
+            "upstream_version": "${{ needs.plan.outputs.tavern_tag }}",
+            "build_type": "${{ needs.plan.outputs.build_type }}",
+            "version_name": "${{ needs.plan.outputs.version_name }}",
+            "apk_asset_name": "$release_asset_name",
+            "apk_sha256": "$apk_sha256",
+            "apk_size_bytes": $apk_size_bytes
+          }
+          EOF
+
+      - name: Collect APK metadata
+        id: collect
+        run: |
+          set -euo pipefail
+
+          release_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.apk_release_dir }}"
+          release_asset_name='${{ needs.plan.outputs.artifact_name }}.apk'
+          release_asset_path="$release_dir/$release_asset_name"
+          release_sha256_path="$release_asset_path.sha256"
+
+          test -f "$release_asset_path"
+          test -f "$release_sha256_path"
+
+          apk_sha256="$(cat "$release_sha256_path")"
+          apk_size_bytes="$(stat -c '%s' "$release_asset_path")"
+
+          {
+            printf 'release_asset_name=%s\n' "$release_asset_name"
+            printf 'apk_sha256=%s\n' "$apk_sha256"
+            printf 'apk_size_bytes=%s\n' "$apk_size_bytes"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.artifact_name }}
+          path: |
+            ${{ needs.plan.outputs.apk_release_dir }}/${{ needs.plan.outputs.artifact_name }}.apk
+            ${{ needs.plan.outputs.apk_release_dir }}/${{ needs.plan.outputs.artifact_name }}.apk.sha256
+            ${{ needs.plan.outputs.apk_release_dir }}/${{ needs.plan.outputs.artifact_name }}.update.json
+          if-no-files-found: error
+
+      - name: Append build summary
+        run: |
+          {
+            echo '### Tavern Android build'
+            echo
+            echo '- Source: ${{ steps.resolve.outputs.source }}'
+            echo '- Tavern tag: ${{ needs.plan.outputs.tavern_tag }}'
+            echo '- Build type: ${{ needs.plan.outputs.build_type }}'
+            echo '- Host version: ${{ needs.plan.outputs.host_version }}'
+            echo '- Rootfs source: ${{ needs.rootfs_prereq.outputs.source }}'
+            echo '- Dependency source: ${{ needs.dependency_prereq.outputs.source }}'
+            echo '- Server source: ${{ needs.server_prereq.outputs.source }}'
+            echo '- Release asset: ${{ steps.collect.outputs.release_asset_name }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs:
+      - plan
+      - rootfs_prereq
+      - dependency_prereq
+      - server_prereq
+      - build
+    if: needs.plan.outputs.publish_target == 'release'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout release notes sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.artifact_name }}
+          path: ${{ needs.plan.outputs.apk_release_dir }}
+
+      - name: Publish GitHub release
+        id: publish_release
+        run: |
+          set -euo pipefail
+
+          release_notes_file="$(mktemp)"
+          release_dir="$GITHUB_WORKSPACE/${{ needs.plan.outputs.apk_release_dir }}"
+          release_asset_name='${{ needs.build.outputs.release_asset_name }}'
+          current_release_tag='${{ needs.plan.outputs.release_tag }}'
+          tavern_tag='${{ needs.plan.outputs.tavern_tag }}'
+          build_type='${{ needs.plan.outputs.build_type }}'
+          prerelease_flag=''
+
+          if [ '${{ needs.plan.outputs.release_prerelease }}' = 'true' ]; then
+            prerelease_flag='--prerelease'
+          fi
+
+          # 发布说明必须只覆盖“上一版同类型 release 到当前提交”的变更；
+          # 不能继续依赖 push.before，否则手动重跑、补发 release 或一次 push 带多段历史时，
+          # 会把旧版本已经发过的提交再次带进本次更新说明。
+          previous_release_tag=''
+          while IFS= read -r candidate_tag; do
+            if [ -z "$candidate_tag" ] || [ "$candidate_tag" = "$current_release_tag" ]; then
+              continue
+            fi
+            previous_release_tag="$candidate_tag"
+            break
+          done < <(
+            git tag --list "sillydroid-v*-${tavern_tag}-${build_type}" |
+              sort -V -r
+          )
+
+          emit_release_commit_notes() {
+            local emitted_any='false'
+
+            while IFS= read -r commit_sha; do
+              emitted_any='true'
+              printf -- '- %s\n' "$(git rev-parse --short "$commit_sha")"
+              git log -1 --format=%B "$commit_sha" |
+                sed '/^[[:space:]]*$/d; s/^/  - /'
+              printf '\n'
+            done < <(git rev-list --reverse "$@")
+
+            if [ "$emitted_any" != 'true' ]; then
+              printf -- '- 无新增提交说明\n'
+            fi
+          }
+
+          {
+            echo '## 本次更新内容'
+            echo
+
+            if [ -n "$previous_release_tag" ] && git merge-base --is-ancestor "$previous_release_tag" '${{ github.sha }}'; then
+              emit_release_commit_notes "${previous_release_tag}..${{ github.sha }}"
+            elif [ '${{ github.event_name }}' = 'push' ] && [ '${{ github.event.before }}' != '0000000000000000000000000000000000000000' ]; then
+              emit_release_commit_notes '${{ github.event.before }}'..'${{ github.sha }}'
+            else
+              emit_release_commit_notes --max-count=20 HEAD
+            fi
+
+            echo
+            echo '## SillyDroid Android APK'
+            echo
+            echo '- Host version: ${{ needs.plan.outputs.host_version }}'
+            echo '- Upstream repo: SillyTavern/SillyTavern'
+            echo '- Upstream tag: ${{ needs.plan.outputs.tavern_tag }}'
+            echo '- Build type: ${{ needs.plan.outputs.build_type }}'
+            echo '- Rootfs source: ${{ needs.rootfs_prereq.outputs.source }}'
+            echo '- Dependency source: ${{ needs.dependency_prereq.outputs.source }}'
+            echo '- Server source: ${{ needs.server_prereq.outputs.source }}'
+            echo '- Build source: ${{ needs.build.outputs.source }}'
+            echo '- APK asset: ${{ needs.build.outputs.release_asset_name }}'
+            echo '- APK SHA256: ${{ needs.build.outputs.apk_sha256 }}'
+            echo '- APK size bytes: ${{ needs.build.outputs.apk_size_bytes }}'
+          } > "$release_notes_file"
+
+          # The site and in-app updater both consume the public GitHub release state.
+          # New releases must not become public before the APK and update metadata
+          # are attached, otherwise latest resolution can observe an incomplete release.
+          release_apk_asset="$release_dir/$release_asset_name"
+          release_sha_asset="$release_dir/$release_asset_name.sha256"
+          release_update_asset="$release_dir/${{ needs.plan.outputs.artifact_name }}.update.json"
+          site_release_action='published'
+
+          if ! gh release view '${{ needs.plan.outputs.release_tag }}' --repo '${{ github.repository }}' > /dev/null 2>&1; then
+            if [ -n "$prerelease_flag" ]; then
+              gh release create '${{ needs.plan.outputs.release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --target '${{ github.sha }}' \
+                --title '${{ needs.plan.outputs.release_title }}' \
+                --notes-file "$release_notes_file" \
+                --prerelease \
+                "$release_apk_asset" \
+                "$release_sha_asset" \
+                "$release_update_asset"
+            else
+              gh release create '${{ needs.plan.outputs.release_tag }}' \
+                --repo '${{ github.repository }}' \
+                --target '${{ github.sha }}' \
+                --title '${{ needs.plan.outputs.release_title }}' \
+                --notes-file "$release_notes_file" \
+                "$release_apk_asset" \
+                "$release_sha_asset" \
+                "$release_update_asset"
+            fi
+          else
+            site_release_action='edited'
+            # Existing releases keep the previous public assets until the replacement
+            # files finish uploading; only then do we emit the post-upload edit event.
+            gh release upload '${{ needs.plan.outputs.release_tag }}' \
+              "$release_apk_asset" \
+              "$release_sha_asset" \
+              "$release_update_asset" \
+              --repo '${{ github.repository }}' \
+              --clobber
+
+            gh release edit '${{ needs.plan.outputs.release_tag }}' \
+              --repo '${{ github.repository }}' \
+              --title '${{ needs.plan.outputs.release_title }}' \
+              --notes-file "$release_notes_file" > /dev/null
+          fi
+
+          printf 'site_release_action=%s\n' "$site_release_action" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch site release state publish
+        run: |
+          set -euo pipefail
+
+          # GitHub suppresses release-triggered workflow runs when the release is
+          # created or edited by this workflow's GITHUB_TOKEN. Dispatch the site
+          # state workflow explicitly after APK assets and update metadata exist.
+          gh workflow run sillydroid-site-release-state.yml \
+            --repo '${{ github.repository }}' \
+            --ref '${{ github.event.repository.default_branch }}' \
+            -f release_event_action='${{ steps.publish_release.outputs.site_release_action }}'
+
+      - name: Append publish summary
+        run: |
+          {
+            echo '### Publish'
+            echo
+            echo '- Release tag: ${{ needs.plan.outputs.release_tag }}'
+            echo '- Release title: ${{ needs.plan.outputs.release_title }}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup_artifacts:
+    needs:
+      - plan
+      - rootfs_prereq
+      - dependency_prereq
+      - server_prereq
+      - build
+      - publish
+    if: needs.plan.outputs.publish_target == 'release' && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete workflow artifacts
+        run: |
+          set -euo pipefail
+
+          # artifact-only 仅用于测试；正式发布成功后清空本次 run 的全部 workflow artifacts，避免残留 APK 测试产物。
+          mapfile -t artifact_ids < <(gh api repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts --paginate --jq '.artifacts[].id')
+
+          if [ "${#artifact_ids[@]}" -eq 0 ]; then
+            exit 0
+          fi
+
+          for artifact_id in "${artifact_ids[@]}"; do
+            gh api repos/${{ github.repository }}/actions/artifacts/${artifact_id} -X DELETE > /dev/null
+          done

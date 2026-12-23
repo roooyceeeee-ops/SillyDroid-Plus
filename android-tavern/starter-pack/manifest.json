@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "packVersion": "1.0.0",
+  "title": "SillyDroid 开箱即用预设包",
+  "description": "离线预置常用扩展、常用正则、多套外观主题与中文移动端基础优化，绝不覆盖用户自建数据。",
+  "items": [
+    {
+      "id": "ext-sillydroid-memory-graph",
+      "category": "extension",
+      "title": "记忆思维网 (Memory Graph)",
+      "description": "双层记忆图谱 + 2 跳阻尼联想扩散 + 高维索引树（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "sillydroid-memory-graph"
+    },
+    {
+      "id": "ext-js-slash-runner",
+      "category": "extension",
+      "title": "酒馆助手 (JS-Slash-Runner)",
+      "description": "前端脚本与状态栏渲染核心扩展（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "JS-Slash-Runner"
+    },
+    {
+      "id": "ext-little-white-box",
+      "category": "extension",
+      "title": "小白 X (LittleWhiteBox)",
+      "description": "常用工作流与实用工具箱（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "LittleWhiteBox"
+    },
+    {
+      "id": "ext-st-prompt-template",
+      "category": "extension",
+      "title": "提示词模板 (ST-Prompt-Template)",
+      "description": "EJS 提示词模板渲染支持（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "ST-Prompt-Template"
+    },
+    {
+      "id": "ext-atable",
+      "category": "extension",
+      "title": "智能 @提及角色 (Atable)",
+      "description": "输入 @ 弹出浮动角色名菜单，告别手敲长名字（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "SillyTavern-Extension-atable-release"
+    },
+    {
+      "id": "ext-prompt-inspector",
+      "category": "extension",
+      "title": "提示词查看器 (Prompt Inspector)",
+      "description": "发送前查看/编辑完整最终提示词（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "Extension-PromptInspector"
+    },
+    {
+      "id": "ext-hide-first-only-chats",
+      "category": "extension",
+      "title": "自动隐藏空聊天 (HideFirstOnlyChats)",
+      "description": "自动隐藏仅含开场白的空聊天，保持列表清爽（离线内置）",
+      "defaultEnabled": true,
+      "folderName": "SillyTavern-HideFirstOnlyChats"
+    },
+    {
+      "id": "ext-guided-generations",
+      "category": "extension",
+      "title": "剧情引导 (Guided Generations)",
+      "description": "剧情方向引导与上下文快捷指令（可选）",
+      "defaultEnabled": false,
+      "folderName": "GuidedGenerations-Extension"
+    },
+    {
+      "id": "sillydroid-preset-think-fold",
+      "category": "regex",
+      "title": "思维链折叠美化",
+      "description": "将 <think>/<thinking> 折叠为可展开卡片（仅前端显示）",
+      "defaultEnabled": true,
+      "relativePath": "regex/think-fold.json"
+    },
+    {
+      "id": "sillydroid-preset-think-strip-prompt",
+      "category": "regex",
+      "title": "历史思维链发送清理",
+      "description": "发送上下文给模型前剥离历史 <think> 块，节省 Token",
+      "defaultEnabled": true,
+      "relativePath": "regex/think-strip-prompt.json"
+    },
+    {
+      "id": "sillydroid-preset-cleanup-tags",
+      "category": "regex",
+      "title": "冗余标签与空行清理",
+      "description": "清理残留的 </response> 标签与过多连续空行（仅前端显示）",
+      "defaultEnabled": true,
+      "relativePath": "regex/cleanup-tags.json"
+    },
+    {
+      "id": "sillydroid-preset-dialogue-highlight",
+      "category": "regex",
+      "title": "中文对话引号高亮（可选）",
+      "description": "为「…」/“…”对话添加柔和强调样式，增强小说阅读感",
+      "defaultEnabled": false,
+      "relativePath": "regex/dialogue-highlight.json"
+    },
+    {
+      "id": "theme-mist-dark",
+      "category": "theme",
+      "title": "雾夜深蓝 (SillyDroid-MistDark)",
+      "description": "低饱和护眼深蓝暗色主题，适合夜间长对话",
+      "defaultEnabled": true,
+      "relativePath": "themes/SillyDroid-MistDark.json",
+      "targetFileName": "SillyDroid-MistDark.json"
+    },
+    {
+      "id": "theme-midnight-ink",
+      "category": "theme",
+      "title": "极简墨黑 (SillyDroid-MidnightInk)",
+      "description": "OLED 省电纯黑高对比主题，零模糊开销",
+      "defaultEnabled": true,
+      "relativePath": "themes/SillyDroid-MidnightInk.json",
+      "targetFileName": "SillyDroid-MidnightInk.json"
+    },
+    {
+      "id": "theme-warm-paper",
+      "category": "theme",
+      "title": "暖纸护眼 (SillyDroid-WarmPaper)",
+      "description": "仿电子书暖米色日间阅读主题，长时间阅读不刺眼",
+      "defaultEnabled": true,
+      "relativePath": "themes/SillyDroid-WarmPaper.json",
+      "targetFileName": "SillyDroid-WarmPaper.json"
+    },
+    {
+      "id": "theme-sakura-mist",
+      "category": "theme",
+      "title": "柔光樱雾 (SillyDroid-SakuraMist)",
+      "description": "低饱和暖粉暗调主题，柔和角色扮演氛围",
+      "defaultEnabled": true,
+      "relativePath": "themes/SillyDroid-SakuraMist.json",
+      "targetFileName": "SillyDroid-SakuraMist.json"
+    },
+    {
+      "id": "defaults-mobile-zh",
+      "category": "defaults",
+      "title": "中文界面与移动端基础优化",
+      "description": "预置简体中文偏好与移动端友好排版参数（保留默认主题）",
+      "defaultEnabled": true,
+      "relativePath": "defaults/settings-seed.json"
+    }
+  ]
+}

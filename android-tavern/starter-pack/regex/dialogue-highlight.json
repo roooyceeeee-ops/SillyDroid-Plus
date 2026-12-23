@@ -1,0 +1,15 @@
+{
+  "id": "sillydroid-preset-dialogue-highlight",
+  "scriptName": "[SillyDroid] 中文对话引号高亮",
+  "findRegex": "/([「“][^」”\\n]{1,300}[」”])/g",
+  "replaceString": "<span style=\"color:#f3c68f;\">$1</span>",
+  "trimStrings": [],
+  "placement": [2],
+  "disabled": true,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

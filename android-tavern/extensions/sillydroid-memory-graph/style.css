@@ -1,0 +1,207 @@
+.sd-mg-content {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 2px;
+}
+
+.sd-mg-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(120, 140, 175, 0.12);
+    border: 1px solid rgba(120, 140, 175, 0.24);
+    font-size: 0.88em;
+}
+
+.sd-mg-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sd-mg-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.sd-mg-num {
+    width: 82px !important;
+}
+
+.sd-mg-section {
+    border: 1px solid rgba(140, 160, 190, 0.25);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 0;
+}
+
+.sd-mg-section legend {
+    font-size: 0.86em;
+    font-weight: 600;
+    padding: 0 4px;
+    opacity: 0.9;
+}
+
+.sd-mg-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+    align-items: center;
+}
+
+.sd-mg-actions .menu_button {
+    width: auto !important;
+    min-width: fit-content;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+}
+
+.sd-mg-output {
+    margin-top: 6px;
+    font-size: 0.85em;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    max-height: 180px;
+    overflow-y: auto;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.16);
+}
+
+.sd-mg-svg {
+    width: 100%;
+    height: 280px;
+    border-radius: 8px;
+    background: rgba(12, 16, 24, 0.72);
+    border: 1px solid rgba(140, 160, 190, 0.22);
+}
+
+.sd-mg-inspector {
+    margin-top: 6px;
+    padding: 8px;
+    border-radius: 6px;
+    background: rgba(120, 140, 175, 0.12);
+    font-size: 0.85em;
+    line-height: 1.5;
+}
+
+.sd-mg-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+    font-size: 0.85em;
+}
+
+.sd-mg-tree-branch {
+    padding: 4px 6px;
+    border-left: 2px solid rgba(111, 143, 191, 0.6);
+    background: rgba(120, 140, 175, 0.08);
+    border-radius: 4px;
+}
+
+.sd-mg-chip {
+    display: inline-block;
+    padding: 1px 6px;
+    margin: 2px 3px 2px 0;
+    border-radius: 10px;
+    background: rgba(111, 143, 191, 0.22);
+    font-size: 0.82em;
+}
+
+/* 隐藏原始主模型末尾附带的记忆同步协议标签，保持剧情阅读纯净 */
+#chat memory_graph_sync {
+    display: none !important;
+}
+
+.sd-mg-rel-card {
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(120, 140, 175, 0.1);
+    border: 1px solid rgba(140, 160, 190, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sd-mg-meter-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82em;
+}
+
+.sd-mg-meter-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.2);
+    overflow: hidden;
+}
+
+.sd-mg-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #6f8fbf;
+}
+
+.sd-mg-plot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: rgba(120, 140, 175, 0.08);
+}
+
+/* 输入框上方的一键角色名快捷插入条（PC & 手机触屏均友好） */
+.sd-mg-quick-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    padding: 4px 6px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    background: rgba(120, 140, 175, 0.12);
+    border: 1px solid rgba(140, 160, 190, 0.22);
+    scrollbar-width: thin;
+}
+
+.sd-mg-quick-bar[hidden] {
+    display: none !important;
+}
+
+.sd-mg-quick-bar-label {
+    font-size: 0.78em;
+    opacity: 0.72;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.sd-mg-quick-chip {
+    border: 1px solid rgba(192, 132, 252, 0.45);
+    background: rgba(192, 132, 252, 0.16);
+    color: inherit;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 0.8em;
+    line-height: 1.4;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.sd-mg-quick-chip:hover {
+    background: rgba(192, 132, 252, 0.32);
+}

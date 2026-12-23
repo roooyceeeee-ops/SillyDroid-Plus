@@ -1,0 +1,89 @@
+{
+  "build": {
+    "tavernVersion": "latest",
+    "buildType": "release",
+    "termuxPackages": [
+      "git",
+      "nodejs-lts",
+      "curl",
+      "npm"
+    ],
+    "includeDependencyPacks": [
+    ]
+  },
+  "bundledStarterExtensions": [
+    {
+      "folderName": "JS-Slash-Runner",
+      "displayName": "酒馆助手 (JS-Slash-Runner)",
+      "repositoryUrl": "https://github.com/n0vi028/JS-Slash-Runner",
+      "ref": "",
+      "description": "前端脚本与状态栏渲染核心扩展",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "LittleWhiteBox",
+      "displayName": "小白 X (LittleWhiteBox)",
+      "repositoryUrl": "https://github.com/RT15548/LittleWhiteBox",
+      "ref": "",
+      "description": "常用工作流与实用工具箱",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "ST-Prompt-Template",
+      "displayName": "提示词模板 (ST-Prompt-Template)",
+      "repositoryUrl": "https://github.com/zonde306/ST-Prompt-Template",
+      "ref": "",
+      "description": "EJS 提示词模板渲染支持",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "SillyTavern-Extension-atable-release",
+      "displayName": "智能 @提及角色 (Atable)",
+      "repositoryUrl": "https://github.com/zzzzzec/SillyTavern-Extension-atable-release",
+      "ref": "",
+      "description": "输入 @ 弹出角色选择菜单并高亮提及，告别手敲长角色名",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "Extension-PromptInspector",
+      "displayName": "提示词查看器 (Prompt Inspector)",
+      "repositoryUrl": "https://github.com/SillyTavern/Extension-PromptInspector",
+      "ref": "",
+      "description": "发送前查看和调试完整最终提示词",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "SillyTavern-HideFirstOnlyChats",
+      "displayName": "自动隐藏空聊天 (HideFirstOnlyChats)",
+      "repositoryUrl": "https://github.com/youkucola/SillyTavern-HideFirstOnlyChats",
+      "ref": "",
+      "description": "自动隐藏仅含开场白的测试空聊天，保持历史列表清爽",
+      "autoInstallOnFirstBoot": true
+    },
+    {
+      "folderName": "GuidedGenerations-Extension",
+      "displayName": "剧情引导与快捷操作 (Guided Generations)",
+      "repositoryUrl": "https://github.com/Samueras/GuidedGenerations-Extension",
+      "ref": "",
+      "description": "提供剧情方向引导与上下文快捷指令",
+      "autoInstallOnFirstBoot": false
+    }
+  ],
+  "defaultExtensionRepositories": [
+    {
+      "displayName": "ST Prompt Template",
+      "repositoryUrl": "https://github.com/zonde306/ST-Prompt-Template",
+      "description": "Prompt template presets"
+    },
+    {
+      "displayName": "JS Slash Runner",
+      "repositoryUrl": "https://github.com/n0vi028/JS-Slash-Runner",
+      "description": "Slash command JavaScript runner"
+    },
+    {
+      "displayName": "LittleWhiteBox",
+      "repositoryUrl": "https://github.com/RT15548/LittleWhiteBox",
+      "description": "Workflow and utility toolbox"
+    }
+  ]
+}

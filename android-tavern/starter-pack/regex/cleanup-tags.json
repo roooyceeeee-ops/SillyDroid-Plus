@@ -1,0 +1,15 @@
+{
+  "id": "sillydroid-preset-cleanup-tags",
+  "scriptName": "[SillyDroid] 冗余标签与空行清理",
+  "findRegex": "/(?:<\\/?(?:response|output|answer)>|\\n{3,})/gi",
+  "replaceString": "\n\n",
+  "trimStrings": [],
+  "placement": [2],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

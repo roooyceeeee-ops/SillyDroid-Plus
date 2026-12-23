@@ -1,0 +1,15 @@
+{
+  "id": "sillydroid-preset-think-fold",
+  "scriptName": "[SillyDroid] 思维链折叠美化",
+  "findRegex": "/<(?:think|thinking)>([\\s\\S]*?)<\\/(?:think|thinking)>/gi",
+  "replaceString": "<details style=\"margin:6px 0;padding:8px 10px;border-radius:8px;border:1px solid rgba(140,160,190,0.28);background:rgba(120,140,170,0.08);\"><summary style=\"cursor:pointer;font-size:0.88em;opacity:0.82;user-select:none;\">💭 思考过程（点击展开）</summary><div style=\"margin-top:6px;font-size:0.9em;line-height:1.55;opacity:0.86;white-space:pre-wrap;\">$1</div></details>",
+  "trimStrings": [],
+  "placement": [2],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

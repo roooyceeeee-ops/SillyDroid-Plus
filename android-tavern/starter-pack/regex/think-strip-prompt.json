@@ -1,0 +1,15 @@
+{
+  "id": "sillydroid-preset-think-strip-prompt",
+  "scriptName": "[SillyDroid] 历史思维链与记忆同步块发送清理",
+  "findRegex": "/<(?:think|thinking|memory_graph_sync)>[\\s\\S]*?<\\/(?:think|thinking|memory_graph_sync)>\\s*/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [2],
+  "disabled": false,
+  "markdownOnly": false,
+  "promptOnly": true,
+  "runOnEdit": false,
+  "substituteRegex": 0,
+  "minDepth": 1,
+  "maxDepth": null
+}

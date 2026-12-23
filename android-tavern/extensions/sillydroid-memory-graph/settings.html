@@ -1,0 +1,123 @@
+<div class="inline-drawer sd-mg-panel" id="sillydroid_memory_graph_panel">
+    <div class="inline-drawer-toggle inline-drawer-header">
+        <b>记忆思维网 (Memory Graph)</b>
+        <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content sd-mg-content">
+        <div class="sd-mg-stats" id="sd_mg_stats">
+            <span>记忆: <b id="sd_mg_stat_memories">0</b></span>
+            <span>概念: <b id="sd_mg_stat_concepts">0</b></span>
+            <span>邻边: <b id="sd_mg_stat_edges">0</b></span>
+            <span>亲密轨: <b id="sd_mg_stat_rels">0</b></span>
+            <span>未回收伏笔: <b id="sd_mg_stat_plots">0</b></span>
+            <span>索引分支: <b id="sd_mg_stat_branches">0</b></span>
+        </div>
+
+        <div class="sd-mg-controls">
+            <label class="checkbox_label">
+                <input id="sd_mg_enabled" type="checkbox" checked />
+                <span>启用联想记忆注入</span>
+            </label>
+            <div class="sd-mg-row">
+                <label for="sd_mg_summary_mode">总结模式</label>
+                <select id="sd_mg_summary_mode" class="text_pole">
+                    <option value="primary_inline" selected>原始主模型每 N 层协同总结（推荐）</option>
+                    <option value="local_only">仅本地零消耗切分</option>
+                </select>
+            </div>
+            <div class="sd-mg-row">
+                <label for="sd_mg_summary_interval">每 N 层总结</label>
+                <input id="sd_mg_summary_interval" class="text_pole sd-mg-num" type="number" min="2" max="20" step="1" value="4" />
+                <span id="sd_mg_summary_countdown" class="sd-mg-chip">距下次总结: 4 层</span>
+            </div>
+            <label class="checkbox_label">
+                <input id="sd_mg_auto_capture" type="checkbox" checked />
+                <span>未触发主模型总结时允许本地兜底记录</span>
+            </label>
+            <div class="sd-mg-row">
+                <label class="checkbox_label">
+                    <input id="sd_mg_enable_relationships" type="checkbox" checked />
+                    <span>注入角色亲密度路线</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="sd_mg_enable_plot_threads" type="checkbox" checked />
+                    <span>注入未回收伏笔</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="sd_mg_enable_quick_mention" type="checkbox" checked />
+                    <span>输入框上方显示一键角色名快捷条</span>
+                </label>
+            </div>
+            <div class="sd-mg-row">
+                <label for="sd_mg_max_hops">扩散跳数</label>
+                <select id="sd_mg_max_hops" class="text_pole">
+                    <option value="1">1 跳（精准）</option>
+                    <option value="2" selected>2 跳（推荐联想）</option>
+                </select>
+                <label for="sd_mg_max_tokens">Token 预算</label>
+                <input id="sd_mg_max_tokens" class="text_pole sd-mg-num" type="number" min="200" max="4000" step="100" value="1500" />
+            </div>
+        </div>
+
+        <fieldset class="sd-mg-section">
+            <legend>手动记录 / 立刻协同总结</legend>
+            <textarea id="sd_mg_manual_summary" class="text_pole" rows="2" placeholder="输入一条关键剧情记忆（自动切分关键词、挂载索引树并建立关联边）..."></textarea>
+            <div class="sd-mg-actions">
+                <button id="sd_mg_add_manual" class="menu_button" type="button">加入记忆网</button>
+                <button id="sd_mg_trigger_next_summary" class="menu_button" type="button">下回合强制主模型总结</button>
+                <button id="sd_mg_capture_latest" class="menu_button" type="button">本地抽取最近楼层</button>
+                <button id="sd_mg_prune_forgetting" class="menu_button" type="button">执行遗忘/剪枝</button>
+                <button id="sd_mg_rebalance_tree" class="menu_button" type="button">重平衡索引树</button>
+            </div>
+        </fieldset>
+
+        <fieldset class="sd-mg-section">
+            <legend>联想召回测试（模拟思维扩散）</legend>
+            <div class="sd-mg-row">
+                <input id="sd_mg_test_query" class="text_pole" type="text" placeholder="输入关键词或一句话，查看 0/1/2 跳联想链路..." />
+                <button id="sd_mg_run_test" class="menu_button" type="button">测试召回</button>
+            </div>
+            <div id="sd_mg_test_output" class="sd-mg-output"></div>
+        </fieldset>
+
+        <fieldset class="sd-mg-section">
+            <legend>记忆网络图谱预览（点击节点查看详情）</legend>
+            <div class="sd-mg-row" style="margin-bottom:6px;">
+                <label for="sd_mg_graph_view_mode">图谱视图</label>
+                <select id="sd_mg_graph_view_mode" class="text_pole">
+                    <option value="concepts" selected>底层关键词思维网（一词一节点 + 语义边）</option>
+                    <option value="hybrid">双层思维网（关键词 + 记忆事件）</option>
+                    <option value="memories">仅记忆事件链（#楼层）</option>
+                </select>
+                <button id="sd_mg_preview_prompt" class="menu_button" type="button">查看当前注入提示词</button>
+            </div>
+            <svg id="sd_mg_graph_svg" class="sd-mg-svg" viewBox="0 0 420 280" aria-label="记忆思维网图谱"></svg>
+            <div id="sd_mg_node_inspector" class="sd-mg-inspector" hidden></div>
+            <div id="sd_mg_prompt_preview" class="sd-mg-output" hidden></div>
+        </fieldset>
+
+        <fieldset class="sd-mg-section">
+            <legend>角色亲密度路线（三维指标 + 演变链）</legend>
+            <div id="sd_mg_relationships_list" class="sd-mg-tree"></div>
+        </fieldset>
+
+        <fieldset class="sd-mg-section">
+            <legend>伏笔 / 悬念账本</legend>
+            <div class="sd-mg-row">
+                <input id="sd_mg_plot_title" class="text_pole" type="text" placeholder="手动登记一条新伏笔/悬念..." />
+                <button id="sd_mg_add_plot_thread" class="menu_button" type="button">记录伏笔</button>
+            </div>
+            <div id="sd_mg_plot_threads_list" class="sd-mg-tree"></div>
+        </fieldset>
+
+        <fieldset class="sd-mg-section">
+            <legend>高维关键词索引树</legend>
+            <div id="sd_mg_index_tree" class="sd-mg-tree"></div>
+        </fieldset>
+
+        <div class="sd-mg-actions">
+            <button id="sd_mg_export_json" class="menu_button" type="button">导出图谱 JSON</button>
+            <button id="sd_mg_clear_graph" class="menu_button" type="button">清空当前聊天图谱</button>
+        </div>
+    </div>
+</div>

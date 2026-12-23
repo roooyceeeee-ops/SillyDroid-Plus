@@ -1,0 +1,52 @@
+/* SillyDroid Host Theme: 暗夜极简 (Minimal Dark - Zero Blur, High FPS on Mobile) */
+:root {
+    --sd-min-dark-bg: #0f131a;
+    --sd-min-dark-surface: #161b24;
+    --sd-min-dark-surface-alt: #1d2431;
+    --sd-min-dark-border: rgba(148, 163, 184, 0.18);
+    --sd-min-dark-text: #e6ebf2;
+    --sd-min-dark-muted: #9aa7ba;
+    --sd-min-dark-accent: var(--sillydroid-theme-accent, #6f8fbf);
+}
+
+body,
+#sheld,
+#chat {
+    background-color: var(--sd-min-dark-bg) !important;
+    color: var(--sd-min-dark-text) !important;
+}
+
+#top-settings-holder,
+.drawer-content,
+#form_sheld,
+.popup {
+    background-color: var(--sd-min-dark-surface) !important;
+    border-color: var(--sd-min-dark-border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.mes {
+    background-color: var(--sd-min-dark-surface) !important;
+    border: 1px solid var(--sd-min-dark-border) !important;
+    border-radius: 12px !important;
+    margin: 6px 4px !important;
+    padding: 10px 12px !important;
+    box-shadow: none !important;
+}
+
+.mes[is_user="true"] {
+    background-color: var(--sd-min-dark-surface-alt) !important;
+    border-color: color-mix(in srgb, var(--sd-min-dark-accent) 32%, transparent) !important;
+}
+
+.mes_text {
+    line-height: 1.66 !important;
+}
+
+#send_textarea {
+    background-color: var(--sd-min-dark-surface-alt) !important;
+    color: var(--sd-min-dark-text) !important;
+    border: 1px solid var(--sd-min-dark-border) !important;
+    border-radius: 10px !important;
+}
