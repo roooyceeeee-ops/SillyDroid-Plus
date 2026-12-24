@@ -1,7 +1,7 @@
 {
   "build": {
     "tavernVersion": "latest",
-    "buildType": "debug",
+    "buildType": "release",
     "termuxPackages": [
       "git",
       "nodejs-lts",

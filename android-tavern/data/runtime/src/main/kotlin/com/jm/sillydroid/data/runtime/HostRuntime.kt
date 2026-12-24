@@ -468,10 +468,13 @@ class AssetExtractor(private val context: Context) {
         paths.ensureWorkingDirectories()
         val skippedAssetRoots = mutableSetOf(
             "${BootConfig.bootstrapAssetRoot}/rootfs",
-            "${BootConfig.bootstrapAssetRoot}/server"
+            "${BootConfig.bootstrapAssetRoot}/server",
+            "${BootConfig.bootstrapAssetRoot}/bundled-extensions/starter-extensions.zip"
         )
         onProgress("正在写入 bootstrap 脚本、配置与内置扩展目录。", 50)
         copyNode(AssetCopySpec(BootConfig.bootstrapAssetRoot, paths.bootstrapRoot), skippedAssetRoots)
+        onProgress("正在解包离线内置 Starter 扩展归档。", 68)
+        extractStarterExtensionsArchiveIfNeeded(paths)
         onProgress("正在把 APK 内置的 host 扩展安装到用户 extensions 目录。", 80)
         // 即使本地 Tavern 服务已经在运行，APK 升级后的 host 扩展也必须覆盖到数据目录，否则 Web 会继续服务旧 JS/CSS。
         installBundledHostExtensions(paths, replaceExisting = true)
@@ -1244,6 +1247,48 @@ class AssetExtractor(private val context: Context) {
             }
             throw BootstrapException(BootstrapError.PostExtractHookFailed("dependency post-extract hook 执行失败：$details"))
         }
+    }
+
+    private fun extractStarterExtensionsArchiveIfNeeded(paths: HostPaths) {
+        val manifestAssetPath = "${BootConfig.bootstrapAssetRoot}/bundled-extensions/starter-extensions-manifest.json"
+        val archiveAssetPath = "${BootConfig.bootstrapAssetRoot}/bundled-extensions/starter-extensions.zip"
+        val bundledExtensionsRoot = File(paths.bootstrapRoot, "bundled-extensions")
+        val installedMarkerFile = File(bundledExtensionsRoot, ".starter-extensions-installed.json")
+
+        val assetManifestText = runCatching {
+            context.assets.open(manifestAssetPath).bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        }.getOrNull() ?: return
+
+        val assetManifest = runCatching { JSONObject(assetManifestText) }.getOrNull() ?: return
+        val expectedSha = assetManifest.optString("sha256").trim()
+        val expectedFolders = buildList {
+            val arr = assetManifest.optJSONArray("extensions")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val name = arr.optString(i).trim()
+                    if (name.isNotBlank()) add(name)
+                }
+            }
+        }
+
+        if (installedMarkerFile.isFile && expectedSha.isNotBlank()) {
+            val installedSha = runCatching {
+                JSONObject(installedMarkerFile.readText(Charsets.UTF_8)).optString("sha256").trim()
+            }.getOrDefault("")
+            val allFoldersPresent = expectedFolders.all { folder ->
+                File(File(bundledExtensionsRoot, folder), "manifest.json").isFile
+            }
+            if (installedSha == expectedSha && allFoldersPresent) {
+                return
+            }
+        }
+
+        bundledExtensionsRoot.mkdirs()
+        extractArchiveAsset(
+            assetPath = archiveAssetPath,
+            targetDirectory = bundledExtensionsRoot
+        )
+        installedMarkerFile.writeText(assetManifestText + "\n", Charsets.UTF_8)
     }
 
     private fun installBundledHostExtensions(paths: HostPaths, replaceExisting: Boolean) {

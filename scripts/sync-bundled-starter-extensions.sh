@@ -5,8 +5,11 @@ set -euo pipefail
 # Responsibilities:
 # - Read bundledStarterExtensions from sillydroid-build-config.json.
 # - Shallow-clone and cache each starter extension into the Stage 4 build cache.
-# - Copy clean extension trees (without .git) into the staged Android project's extensions/ directory,
-#   annotating manifest.json with sillydroid_bundle_category="starter" and sillydroid_origin_url.
+# - Strip .git/.github and bulky *.map sourcemaps, annotate manifest.json, and pack all
+#   third-party starter extensions into a single pure-ASCII archive:
+#     <android-project/extensions>/starter-extensions.zip
+#   plus starter-extensions-manifest.json, preventing non-ASCII filenames without ZIP UTF-8
+#   bit flags from entering the APK central directory.
 # Must not:
 # - Modify Stage 1/2/3 artifacts or touch upstream server-source.zip.
 
@@ -101,11 +104,22 @@ if [[ -z "$entries_tsv" ]]; then
     exit 0
 fi
 
+stage_bundle_root="$(mktemp -d)"
+cleanup_stage() {
+    rm -rf "$stage_bundle_root"
+}
+trap cleanup_stage EXIT
+
+staged_folders=()
+
 while IFS=$'\t' read -r folder_name display_name repo_url repo_ref auto_install; do
     [[ -z "$folder_name" ]] && continue
     [[ "$repo_ref" == '-' ]] && repo_ref=''
     cached_dir="$cache_root/$folder_name"
-    target_dir="$target_extensions_dir/$folder_name"
+    stage_dir="$stage_bundle_root/$folder_name"
+
+    # 确保之前遗留的散落第三方扩展目录从 staged Android 工程里清理掉
+    rm -rf "$target_extensions_dir/$folder_name"
 
     if [[ "$refresh_cache" == '1' ]]; then
         rm -rf "$cached_dir"
@@ -140,14 +154,17 @@ while IFS=$'\t' read -r folder_name display_name repo_url repo_ref auto_install;
         echo "[starter-extensions] Reusing cached $display_name: $cached_dir"
     fi
 
-    rm -rf "$target_dir"
-    mkdir -p "$target_dir"
+    mkdir -p "$stage_dir"
     (
         cd "$cached_dir"
-        tar --exclude='./.git' --exclude='./.github' -cf - .
-    ) | tar -xf - -C "$target_dir"
+        tar \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='*.map' \
+            -cf - .
+    ) | tar -xf - -C "$stage_dir"
 
-    python3 - "$target_dir/manifest.json" "$display_name" "$repo_url" "$auto_install" <<'PY'
+    python3 - "$stage_dir/manifest.json" "$display_name" "$repo_url" "$auto_install" <<'PY'
 import json
 import pathlib
 import sys
@@ -165,5 +182,47 @@ payload["sillydroid_origin_url"] = repo_url
 payload["sillydroid_auto_install"] = auto_install
 manifest_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 PY
-    echo "[starter-extensions] Staged offline extension: $folder_name"
+    staged_folders+=("$folder_name")
+    echo "[starter-extensions] Prepared offline extension: $folder_name"
 done <<< "$entries_tsv"
+
+if [[ "${#staged_folders[@]}" -eq 0 ]]; then
+    echo "[starter-extensions] No starter extensions staged."
+    exit 0
+fi
+
+archive_path="$target_extensions_dir/starter-extensions.zip"
+archive_manifest_path="$target_extensions_dir/starter-extensions-manifest.json"
+rm -f "$archive_path" "$archive_manifest_path"
+
+python3 - "$stage_bundle_root" "$archive_path" "$archive_manifest_path" "${staged_folders[@]}" <<'PY'
+import hashlib
+import json
+import pathlib
+import sys
+import zipfile
+
+stage_root = pathlib.Path(sys.argv[1])
+archive_path = pathlib.Path(sys.argv[2])
+manifest_path = pathlib.Path(sys.argv[3])
+folders = sys.argv[4:]
+
+file_count = 0
+with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    for p in sorted(stage_root.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(stage_root).as_posix()
+            zf.write(p, rel)
+            file_count += 1
+
+digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+manifest_payload = {
+    "archiveFile": "starter-extensions.zip",
+    "sha256": digest,
+    "sizeBytes": archive_path.stat().st_size,
+    "fileCount": file_count,
+    "extensions": folders,
+}
+manifest_path.write_text(json.dumps(manifest_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"[starter-extensions] Packed {len(folders)} extensions ({file_count} files, {archive_path.stat().st_size / 1048576:.2f} MB) -> {archive_path.name}")
+PY

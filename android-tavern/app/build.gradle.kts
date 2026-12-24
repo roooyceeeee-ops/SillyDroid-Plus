@@ -215,6 +215,9 @@ android {
                 name = "SILLYDROID_ANDROID_DEBUG_KEY_PASSWORD / signing/debug-signing.properties:keyPassword",
                 value = debugSigningKeyPassword
             )
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
 
         create("release") {
@@ -243,6 +246,9 @@ android {
                     name = "SILLYDROID_ANDROID_RELEASE_KEY_PASSWORD",
                     value = releaseSigningKeyPassword
                 )
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
