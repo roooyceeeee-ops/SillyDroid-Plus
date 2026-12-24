@@ -1286,7 +1286,9 @@ class AssetExtractor(private val context: Context) {
         bundledExtensionsRoot.mkdirs()
         extractArchiveAsset(
             assetPath = archiveAssetPath,
-            targetDirectory = bundledExtensionsRoot
+            targetDirectory = bundledExtensionsRoot,
+            shouldSetExecutable = { false },
+            clearTargetDirectory = false
         )
         installedMarkerFile.writeText(assetManifestText + "\n", Charsets.UTF_8)
     }
